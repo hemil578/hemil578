@@ -54,9 +54,26 @@ outer=a_near*t+(1-a_near)*bgc
 sh=np.zeros((H,W),np.float32)
 cx=(xb0+xb1)//2; cv2.ellipse(sh,(int(cx),int(yb-10)),(int((xb1-xb0)*0.75),38),0,0,360,1.0,-1)
 sh=cv2.GaussianBlur(sh,(0,0),22)[...,None]
-outer=outer*(1-0.28*sh)
-out=a_in*src+(1-a_in)*outer
+sh2=np.zeros((H,W),np.float32); cv2.ellipse(sh2,(int(cx),int(yb-6)),(int((xb1-xb0)*0.45),14),0,0,360,1.0,-1); sh2=cv2.GaussianBlur(sh2,(0,0),7)[...,None]
+outer=outer*(1-0.38*sh)*(1-0.35*sh2)
+# --- relight original person: low-frequency colour/light from AI, high-frequency detail from original
+pm=cv2.GaussianBlur(person.astype(np.float32),(0,0),2)
+def mblur(img,sig):
+    num=cv2.GaussianBlur(img*pm[...,None],(0,0),sig); den=cv2.GaussianBlur(pm,(0,0),sig)[...,None]
+    return num/np.maximum(den,1e-3)
+SIG=18; EPS=12.0
+ratio=(mblur(t,SIG)+EPS)/(mblur(src,SIG)+EPS)
+ratio=np.clip(ratio,0.6,1.7)
+relit=src*ratio
+# light wrap: backdrop colour bleeding onto the person's outer edge
+edge=np.clip(cv2.GaussianBlur(person.astype(np.float32),(0,0),10),0,1)
+wrap=np.clip((1-edge)*2.2,0,1)[...,None]*pm[...,None]*0.35
+bgblur=cv2.GaussianBlur(outer,(0,0),12)
+relit=relit*(1-wrap)+bgblur*wrap
+# matching grain
+relit=relit+rng.normal(0,1.2,(H,W,1)).astype(np.float32)*a_in
+out=a_in*relit+(1-a_in)*outer
 out=np.clip(out,0,255).astype(np.uint8)
-cv2.imwrite(D+'final_polaroid.png',out)
-cv2.imwrite(D+'final_polaroid.jpg',out,[cv2.IMWRITE_JPEG_QUALITY,97])
+cv2.imwrite(D+'final_polaroid_v2.png',out)
+cv2.imwrite(D+'final_polaroid_v2.jpg',out,[cv2.IMWRITE_JPEG_QUALITY,97])
 print('done',out.shape)
